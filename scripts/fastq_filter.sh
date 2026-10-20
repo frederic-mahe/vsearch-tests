@@ -460,6 +460,25 @@ printf "@s1\nACGT\n+\nIIII\n" | \
     failure "${DESCRIPTION}" || \
         success "${DESCRIPTION}"
 
+## the expected error of the kept part is the sum of its bases alone:
+## the base that triggers truncation is not added then subtracted, as
+## (ee + p) - p is not always ee in floating point. Here the kept Q20
+## base has EE 0.01 exactly (see --fastq_maxee below), but adding and
+## removing the Q2 base (0.01 + 0.63 > 0.5, so it is cut) gives
+## 0.010000000000000009, above --fastq_maxee 0.01 (vsearch 2.33.0 and
+## older discard the read)
+DESCRIPTION="--fastq_filter --fastq_truncee does not alter the EE of the kept part"
+printf "@s1\nAC\n+\n5#\n" | \
+    "${VSEARCH}" \
+        --fastq_filter - \
+        --fastq_truncee 0.5 \
+        --fastq_maxee 0.01 \
+        --fastqout - \
+        --quiet 2> /dev/null | \
+    grep -qx "@s1" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
 ## --fastq_truncee_rate
 DESCRIPTION="--fastq_filter --fastq_truncee_rate is accepted"
 printf "@s1\nACGT\n+\nIIII\n" | \
@@ -563,6 +582,24 @@ printf "@s1\nACGT\n+\nII!!\n" | \
     success "${DESCRIPTION}" || \
         failure "${DESCRIPTION}"
 
+## the expected error of the kept part is the sum of its bases alone:
+## the base that triggers truncation is not added then subtracted, as
+## (ee + p) - p is not always ee in floating point. Here the kept Q20
+## base has EE 0.01 exactly (see --fastq_maxee below), but adding and
+## removing the Q2 base gives 0.010000000000000009, above --fastq_maxee
+## 0.01 (vsearch 2.33.0 and older discard the read)
+DESCRIPTION="--fastq_filter --fastq_truncqual does not alter the EE of the kept part"
+printf "@s1\nAC\n+\n5#\n" | \
+    "${VSEARCH}" \
+        --fastq_filter - \
+        --fastq_truncqual 2 \
+        --fastq_maxee 0.01 \
+        --fastqout - \
+        --quiet 2> /dev/null | \
+    grep -qx "@s1" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
 ## ---------- filtering ----------
 
 ## --fastq_maxee
@@ -581,6 +618,20 @@ printf "@s1\nA\n+\nI\n" | \
     "${VSEARCH}" \
         --fastq_filter - \
         --fastq_maxee 1.0 \
+        --fastqout - \
+        --quiet 2> /dev/null | \
+    grep -qx "@s1" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+## a read is discarded only when its EE exceeds the threshold: a read
+## whose EE equals it is kept. A Q20 base has an error probability of 10^-2, the same double
+## as the decimal 0.01
+DESCRIPTION="--fastq_filter --fastq_maxee keeps a read whose EE equals the threshold"
+printf "@s1\nA\n+\n5\n" | \
+    "${VSEARCH}" \
+        --fastq_filter - \
+        --fastq_maxee 0.01 \
         --fastqout - \
         --quiet 2> /dev/null | \
     grep -qx "@s1" && \
