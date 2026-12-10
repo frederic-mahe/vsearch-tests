@@ -272,6 +272,28 @@ printf ";comment\n\r>s\nACGT\n" | \
     success "${DESCRIPTION}" || \
         failure "${DESCRIPTION}"
 
+## a file with classic Mac OS line ends (CR alone) has no LF: its
+## leading ';' line must not swallow the whole file as one comment
+DESCRIPTION="fasta parsing: a lone carriage return in a leading comment line is rejected"
+printf ";comment\r>s\rACGT\r" | \
+    "${VSEARCH}" \
+        --fastx_uniques - \
+        --quiet \
+        --fastaout /dev/null 2>&1 | \
+    grep -qx "Fatal error: File type not recognized." && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+DESCRIPTION="fasta parsing: a lone carriage return ending a comment-only input is rejected"
+printf ";comment\r" | \
+    "${VSEARCH}" \
+        --fastx_uniques - \
+        --quiet \
+        --fastaout /dev/null 2>&1 | \
+    grep -qx "Fatal error: File type not recognized." && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
 DESCRIPTION="fasta parsing: leading lines that are neither comments nor blank are rejected"
 printf " ;indented\n>s\nACGT\n" | \
     "${VSEARCH}" \
