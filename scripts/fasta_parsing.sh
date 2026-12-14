@@ -122,16 +122,16 @@ printf ";comment 1\n;comment 2" | \
     success "${DESCRIPTION}" || \
         failure "${DESCRIPTION}"
 
-## (unchanged behaviour: the ';' is stripped with a warning and the rest
-## of the line is read as sequence)
-DESCRIPTION="fasta parsing: a ';' line after the first header is not a comment"
+## (the ';' line used to be read as sequence, the ';' stripped with a
+## warning: ACGTNACGT; comment lines are now skipped inside records too)
+DESCRIPTION="fasta parsing: a ';' line after the first header is a comment"
 printf ">s\nACGT\n;N\nACGT\n" | \
     "${VSEARCH}" \
         --fastx_uniques - \
         --quiet \
         --fastaout - 2> /dev/null | \
     tr '\n' ' ' | \
-    grep -qx ">s ACGTNACGT " && \
+    grep -qx ">s ACGTACGT " && \
     success "${DESCRIPTION}" || \
         failure "${DESCRIPTION}"
 
@@ -301,6 +301,136 @@ printf " ;indented\n>s\nACGT\n" | \
         --quiet \
         --fastaout /dev/null 2>&1 | \
     grep -qx "Fatal error: File type not recognized." && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+
+#*****************************************************************************#
+#                                                                             #
+#                   Comment lines inside FASTA records                        #
+#                                                                             #
+#*****************************************************************************#
+
+DESCRIPTION="fasta parsing: a comment line right after a header is skipped"
+printf ">s\n;comment\nACGT\n" | \
+    "${VSEARCH}" \
+        --fastx_uniques - \
+        --quiet \
+        --fastaout - | \
+    tr '\n' ' ' | \
+    grep -qx ">s ACGT " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+DESCRIPTION="fasta parsing: a comment line between two records is skipped"
+printf ">s1\nACGT\n;comment\n>s2\nGGGG\n" | \
+    "${VSEARCH}" \
+        --fastx_uniques - \
+        --quiet \
+        --fastaout - | \
+    tr '\n' ' ' | \
+    grep -qx ">s1 ACGT >s2 GGGG " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+DESCRIPTION="fasta parsing: a comment line ending the input without a newline is skipped"
+printf ">s\nACGT\n;comment" | \
+    "${VSEARCH}" \
+        --fastx_uniques - \
+        --quiet \
+        --fastaout - | \
+    tr '\n' ' ' | \
+    grep -qx ">s ACGT " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+DESCRIPTION="fasta parsing: a comment line inside a record raises no warning"
+printf ">s\nACGT\n;comment\nACGT\n" | \
+    "${VSEARCH}" \
+        --fastx_uniques - \
+        --quiet \
+        --fastaout /dev/null 2>&1 | \
+    grep -q "." && \
+    failure "${DESCRIPTION}" || \
+        success "${DESCRIPTION}"
+
+DESCRIPTION="fasta parsing: a CRLF comment line inside a record is skipped"
+printf ">s\r\nACGT\r\n;comment\r\nACGT\r\n" | \
+    "${VSEARCH}" \
+        --fastx_uniques - \
+        --quiet \
+        --fastaout - | \
+    tr '\n' ' ' | \
+    grep -qx ">s ACGTACGT " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+DESCRIPTION="fasta parsing: a comment inside a record longer than the read buffer is skipped"
+## (filled with A: a comment read as sequence would add 100,000 bases)
+(printf ">s\nACGT\n;" ; head -c 100000 /dev/zero | tr '\0' 'A' ; printf "\nTTTT\n") | \
+    "${VSEARCH}" \
+        --fastx_uniques - \
+        --quiet \
+        --fastaout - | \
+    tr '\n' ' ' | \
+    grep -qx ">s ACGTTTTT " && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+DESCRIPTION="fasta parsing: line numbers count the comment lines inside a record"
+printf ">s\nACGT\n;comment\nAC-GT\n" | \
+    "${VSEARCH}" \
+        --fastx_uniques - \
+        --quiet \
+        --fastaout /dev/null 2>&1 | \
+    grep -qx "Fatal error: Illegal sequence character '-' on line 4 of FASTA file" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+DESCRIPTION="fasta parsing: line numbers before a comment line inside a record are unchanged"
+printf ">s\nAC-GT\n;comment\nACGT\n" | \
+    "${VSEARCH}" \
+        --fastx_uniques - \
+        --quiet \
+        --fastaout /dev/null 2>&1 | \
+    grep -qx "Fatal error: Illegal sequence character '-' on line 2 of FASTA file" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+## a ';' that does not start a line is stripped with a warning, as before
+DESCRIPTION="fasta parsing: a ';' inside a sequence line is not a comment"
+printf ">s\nAC;GT\n" | \
+    "${VSEARCH}" \
+        --fastx_uniques - \
+        --quiet \
+        --fastaout /dev/null 2>&1 | \
+    grep -qx "WARNING: 1 invalid characters stripped from FASTA file: ;(1)" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+DESCRIPTION="fasta parsing: comment lines inside a record are skipped in a database file"
+printf ">q\nACGTACGTACGT\n" | \
+    "${VSEARCH}" \
+        --usearch_global - \
+        --db <(printf ">t\nACGTAC\n;comment\nGTACGT\n") \
+        --id 1.0 \
+        --minseqlength 1 \
+        --quiet \
+        --userfields query+target \
+        --userout - | \
+    grep -qx "q	t" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+## Phred 26 is ';' in the usual offset 33: fastq has no comment lines
+DESCRIPTION="fasta parsing: a fastq quality line starting with ';' is quality data"
+printf "@s\nACGT\n+\n;;;;\n" | \
+    "${VSEARCH}" \
+        --fastx_filter - \
+        --quiet \
+        --fastqout - | \
+    tr '\n' ' ' | \
+    grep -qx "@s ACGT + ;;;; " && \
     success "${DESCRIPTION}" || \
         failure "${DESCRIPTION}"
 
