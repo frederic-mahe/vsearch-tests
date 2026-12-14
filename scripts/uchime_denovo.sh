@@ -391,6 +391,33 @@ printf ">parentA;size=50\n%s\n>parentB;size=49\n%s\n>chimeraAB;size=1\n%s\n" \
     success "${DESCRIPTION}" || \
         failure "${DESCRIPTION}"
 
+## default --abskew is 2.0: with a 49:24 ratio (2.04 > 2) the chimera
+## is detected (torognes/vsearch#660)
+DESCRIPTION="--uchime_denovo default --abskew is 2.0 (chimera with ratio 49:24 detected)"
+printf ">parentA;size=50\n%s\n>parentB;size=49\n%s\n>chimeraAB;size=24\n%s\n" \
+    "${PARENT_A}" "${PARENT_B}" "${CHIMERA_AB}" | \
+    "${VSEARCH}" \
+        --uchime_denovo - \
+        --uchimeout - \
+        --quiet | \
+    awk -F'\t' '$NF == "Y"' | \
+    grep -qw "chimeraAB;size=24" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+
+## with a 49:25 ratio (1.96 < 2) the chimera is not detected
+DESCRIPTION="--uchime_denovo default --abskew is 2.0 (chimera with ratio 49:25 not detected)"
+printf ">parentA;size=50\n%s\n>parentB;size=49\n%s\n>chimeraAB;size=25\n%s\n" \
+    "${PARENT_A}" "${PARENT_B}" "${CHIMERA_AB}" | \
+    "${VSEARCH}" \
+        --uchime_denovo - \
+        --uchimeout - \
+        --quiet | \
+    awk -F'\t' '$NF == "Y"' | \
+    grep -q "." && \
+    failure "${DESCRIPTION}" || \
+        success "${DESCRIPTION}"
+
 DESCRIPTION="--uchime_denovo --abskew 100 is too strict (no chimera detected)"
 printf ">parentA;size=50\n%s\n>parentB;size=49\n%s\n>chimeraAB;size=1\n%s\n" \
     "${PARENT_A}" "${PARENT_B}" "${CHIMERA_AB}" | \
