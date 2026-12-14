@@ -2014,6 +2014,48 @@ printf ">s;size=1\nA\n" | \
         failure "${DESCRIPTION}"
 
 
+## default --abskew is 1.0: parents of abundance 10 and a chimera of
+## abundance 9 (ratio 1.11) are accepted, which a default of 2.0 would
+## refuse (torognes/vsearch#660)
+DESCRIPTION="chimeras_denovo: default abskew is 1.0 (chimera with ratio 10:9 detected)"
+A_START="AAAAAAAAAA"
+B_END="CCCCCCCCCC"
+(
+    printf ">sA;size=10\n%s\n" "${A_START}${A_START}"
+    printf ">sB;size=10\n%s\n" "${B_END}${B_END}"
+    printf ">sQ;size=9\n%s\n" "${A_START}${B_END}"
+) | \
+    ${VSEARCH} \
+        --chimeras_denovo - \
+        --qmask none \
+        --quiet \
+        --chimeras - | \
+    grep -qw "^>sQ;size=9" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+unset A_START B_END
+
+
+DESCRIPTION="chimeras_denovo: abskew 1.2 refuses parents with ratio 10:9 (no chimera detected)"
+A_START="AAAAAAAAAA"
+B_END="CCCCCCCCCC"
+(
+    printf ">sA;size=10\n%s\n" "${A_START}${A_START}"
+    printf ">sB;size=10\n%s\n" "${B_END}${B_END}"
+    printf ">sQ;size=9\n%s\n" "${A_START}${B_END}"
+) | \
+    ${VSEARCH} \
+        --chimeras_denovo - \
+        --qmask none \
+        --quiet \
+        --abskew 1.2 \
+        --chimeras - | \
+    grep -q "." && \
+    failure "${DESCRIPTION}" || \
+        success "${DESCRIPTION}"
+unset A_START B_END
+
+
 DESCRIPTION="chimeras_denovo: option abskew rejects values smaller than 1.0"
 printf ">s;size=1\nA\n" | \
     ${VSEARCH} \
