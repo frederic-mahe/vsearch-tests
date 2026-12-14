@@ -98,7 +98,8 @@ for test_script in vsearch.sh \
 done
 
 ## non-specific tests
-for test_script in fastq_parsing.sh \
+for test_script in fasta_parsing.sh \
+                       fastq_parsing.sh \
                        fixed_bugs.sh \
                        google_forum_issues.sh \
                        test_accepted_chars.sh ; do
