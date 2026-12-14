@@ -991,6 +991,82 @@ diff -q "${TABBEDOUT1}" "${TABBEDOUT2}" > /dev/null && \
 rm -f "${DB}" "${TABBEDOUT1}" "${TABBEDOUT2}"
 unset SEQ DB TABBEDOUT1 TABBEDOUT2
 
+## confidence values (rcedgar/usearch12#25): ranks are decided from the
+## highest down, and each confidence is a share of all counted bootstrap
+## replicates, as in the SINTAX paper, not a product of the values of the
+## higher ranks (usearch 12 multiplies them). Six identical DB sequences,
+## five with one lineage and one with a lineage that differs at every rank:
+## the confidence is the same at every rank (about 5/6), with no decay.
+DESCRIPTION="--sintax confidence does not decay from rank to rank (usearch12 #25)"
+SEQ="GTGCCAGCAGCCGCGGTAATACGGAGGGTGCAAGCGTTAATCGGAATTAC"
+DB=$(mktemp)
+for i in 1 2 3 4 5 ; do
+    printf ">a%d;tax=d:dA,p:pA,c:cA,o:oA,f:fA,g:gA\n%s\n" "${i}" "${SEQ}"
+done > "${DB}"
+printf ">b;tax=d:dB,p:pB,c:cB,o:oB,f:fB,g:gB\n%s\n" "${SEQ}" >> "${DB}"
+printf ">q\n%s\n" "${SEQ}" | \
+    "${VSEARCH}" \
+        --sintax - \
+        --db "${DB}" \
+        --sintax_random \
+        --randseed 1 \
+        --threads 1 \
+        --tabbedout /dev/stdout \
+        --quiet 2>/dev/null | \
+    awk -F'\t' '{
+        n = split($2, ranks, ",")
+        if (n != 6) { exit 1 }
+        for (i = 1; i <= n; i++) {
+            match(ranks[i], /\([0-9.]+\)/)
+            value[i] = substr(ranks[i], RSTART + 1, RLENGTH - 2) + 0
+        }
+        for (i = 2; i <= n; i++) { if (value[i] != value[1]) { exit 1 } }
+        exit (value[1] <= 0 || value[1] >= 1)
+    }' && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+rm -f "${DB}"
+unset SEQ DB
+
+## nested split: p is P1 for 8 DB sequences out of 10, and c splits P1
+## into C1 and C2 (4 each); o follows c. The confidence at c is a share of
+## all counted replicates (below 0.5), not a share among the P1 winners
+## (which would be 0.5 or more); it is lower than at p, and o, which does
+## not split c, keeps the confidence of c.
+DESCRIPTION="--sintax confidence is a share of all counted replicates (nested split)"
+SEQ="GTGCCAGCAGCCGCGGTAATACGGAGGGTGCAAGCGTTAATCGGAATTAC"
+DB=$(mktemp)
+for i in 1 2 3 4 ; do
+    printf ">x%d;tax=d:D,p:P1,c:C1,o:O1\n%s\n" "${i}" "${SEQ}"
+    printf ">y%d;tax=d:D,p:P1,c:C2,o:O2\n%s\n" "${i}" "${SEQ}"
+done > "${DB}"
+for i in 1 2 ; do
+    printf ">z%d;tax=d:D,p:P2,c:C3,o:O3\n%s\n" "${i}" "${SEQ}"
+done >> "${DB}"
+printf ">q\n%s\n" "${SEQ}" | \
+    "${VSEARCH}" \
+        --sintax - \
+        --db "${DB}" \
+        --sintax_random \
+        --randseed 1 \
+        --threads 1 \
+        --tabbedout /dev/stdout \
+        --quiet 2>/dev/null | \
+    awk -F'\t' '{
+        n = split($2, ranks, ",")
+        if (n != 4) { exit 1 }
+        for (i = 1; i <= n; i++) {
+            match(ranks[i], /\([0-9.]+\)/)
+            value[i] = substr(ranks[i], RSTART + 1, RLENGTH - 2) + 0
+        }
+        # d, p, c, o
+        exit !(value[1] == 1 && value[3] < value[2] && value[3] < 0.5 && value[4] == value[3])
+    }' && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+rm -f "${DB}"
+unset SEQ DB
+
 ## default tie-breaking prefers the earlier DB sequence when same length
 DESCRIPTION="--sintax default tie-breaking prefers earlier DB sequence (same length)"
 SEQ="GTGCCAGCAGCCGCGGTAATACGGAGGGTGCAAGCGTTAATCGGAATTAC"
@@ -2057,6 +2133,23 @@ unset SEQ
 #                              invalid options                                #
 #                                                                             #
 #*****************************************************************************#
+
+## there is no leave-one-out option for --sintax: --self is rejected
+## (rcedgar/usearch12#28: usearch's -self with -sintax compares query and
+## target indices, not labels)
+DESCRIPTION="--self is not a valid option for --sintax (usearch12 #28)"
+SEQ="GTGCCAGCAGCCGCGGTAATACGGAGGGTGCAAGCGTTAATCGGAATTAC"
+printf ">q\n%s\n" "${SEQ}" | \
+    "${VSEARCH}" \
+        --sintax - \
+        --db <(printf ">s;tax=d:Bacteria,p:Proteobacteria\n%s\n" "${SEQ}") \
+        --tabbedout /dev/null \
+        --self \
+        --quiet 2>&1 | \
+    grep -qx "Invalid option(s): --self" && \
+    success "${DESCRIPTION}" || \
+        failure "${DESCRIPTION}"
+unset SEQ
 
 ## --uc is not a valid option for --sintax
 DESCRIPTION="--uc is not a valid option for --sintax"
